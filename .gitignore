@@ -4,3 +4,7 @@ x-thread-draft.md
 scripts/tmp/
 *.pyc
 .env
+# Font binary is SIL OFL. Keep it out of git until its license file ships with it.
+scripts/fonts/
+# Local dry-run scratch output.
+outputs/dry_run_plan.json

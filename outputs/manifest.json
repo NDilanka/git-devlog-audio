@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "mode": "live",
+  "created_at": "2026-11-28T15:15:43Z",
+  "repo": "day10-git-devlog-audio",
+  "commit_count": 6,
+  "verification_passed": true,
+  "total_list_price_micro_usd": 52369,
+  "artifacts": [
+    {
+      "path": "devlog.mp3",
+      "bytes": 938292,
+      "sha256": "a15e2221915f04ad2e976405c699855c8211b1d9c8b5bda9c241652708a62ef6"
+    },
+    {
+      "path": "devlog_bundle.json",
+      "role": "studio bundle"
+    },
+    {
+      "path": "git_digest.json",
+      "role": "git telemetry"
+    }
+  ]
+}

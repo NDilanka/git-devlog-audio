@@ -1,0 +1,240 @@
+{
+  "repo_name": "day10-git-devlog-audio",
+  "repo_path": ".",
+  "branch": "main",
+  "commit_count": 6,
+  "date_start": "2026-11-28T20:43:34+05:30",
+  "date_end": "2026-11-28T20:43:35+05:30",
+  "total_files_touched": 15,
+  "unique_files": [
+    ".gitignore",
+    "LICENSE",
+    "audio_audit.py",
+    "devlog.py",
+    "fact_gate.py",
+    "git_extract.py",
+    "gmi_clients.py",
+    "pricing_snapshot.json",
+    "pytest.ini",
+    "requirements.txt",
+    "serve.py",
+    "studio/app.js",
+    "studio/index.html",
+    "studio/styles.css",
+    "test_devlog.py"
+  ],
+  "total_insertions": 5413,
+  "total_deletions": 0,
+  "top_files": [
+    {
+      "path": "test_devlog.py",
+      "churn": 1495
+    },
+    {
+      "path": "studio/app.js",
+      "churn": 1253
+    },
+    {
+      "path": "devlog.py",
+      "churn": 575
+    },
+    {
+      "path": "studio/styles.css",
+      "churn": 506
+    },
+    {
+      "path": "gmi_clients.py",
+      "churn": 442
+    },
+    {
+      "path": "fact_gate.py",
+      "churn": 318
+    },
+    {
+      "path": "git_extract.py",
+      "churn": 241
+    },
+    {
+      "path": "audio_audit.py",
+      "churn": 226
+    },
+    {
+      "path": "serve.py",
+      "churn": 189
+    },
+    {
+      "path": "studio/index.html",
+      "churn": 118
+    }
+  ],
+  "commits": [
+    {
+      "hash": "4ea26b28ca7a436665998db3ac5aa67af85ea544",
+      "short_hash": "4ea26b2",
+      "date": "2026-11-28T20:43:34+05:30",
+      "subject": "feat: add pricing snapshot and git telemetry extractor",
+      "body": "Co-authored-by: factory-droid[bot] <138933559+factory-droid[bot]@users.noreply.github.com>",
+      "files": [
+        {
+          "path": ".gitignore",
+          "insertions": 6,
+          "deletions": 0,
+          "binary": false
+        },
+        {
+          "path": "LICENSE",
+          "insertions": 21,
+          "deletions": 0,
+          "binary": false
+        },
+        {
+          "path": "git_extract.py",
+          "insertions": 241,
+          "deletions": 0,
+          "binary": false
+        },
+        {
+          "path": "pricing_snapshot.json",
+          "insertions": 16,
+          "deletions": 0,
+          "binary": false
+        },
+        {
+          "path": "pytest.ini",
+          "insertions": 4,
+          "deletions": 0,
+          "binary": false
+        },
+        {
+          "path": "requirements.txt",
+          "insertions": 3,
+          "deletions": 0,
+          "binary": false
+        }
+      ],
+      "files_changed": 6,
+      "insertions": 291,
+      "deletions": 0,
+      "category": "feat"
+    },
+    {
+      "hash": "b0bcd4b4f79506801ba8565e2db225d030a396f9",
+      "short_hash": "b0bcd4b",
+      "date": "2026-11-28T20:43:34+05:30",
+      "subject": "feat: add deterministic pre-TTS fact gate and chapter timing calibrator",
+      "body": "Co-authored-by: factory-droid[bot] <138933559+factory-droid[bot]@users.noreply.github.com>",
+      "files": [
+        {
+          "path": "fact_gate.py",
+          "insertions": 318,
+          "deletions": 0,
+          "binary": false
+        }
+      ],
+      "files_changed": 1,
+      "insertions": 318,
+      "deletions": 0,
+      "category": "feat"
+    },
+    {
+      "hash": "915e2da1c716770e5e4d09d4639539777f27b433",
+      "short_hash": "915e2da",
+      "date": "2026-11-28T20:43:34+05:30",
+      "subject": "feat: add stdlib GMI chat completions and MiniMax Speech 2.8 Turbo client",
+      "body": "Co-authored-by: factory-droid[bot] <138933559+factory-droid[bot]@users.noreply.github.com>",
+      "files": [
+        {
+          "path": "gmi_clients.py",
+          "insertions": 442,
+          "deletions": 0,
+          "binary": false
+        }
+      ],
+      "files_changed": 1,
+      "insertions": 442,
+      "deletions": 0,
+      "category": "feat"
+    },
+    {
+      "hash": "1743baffdc7c724ba9ec3f7ba1812ec4ec313734",
+      "short_hash": "1743baf",
+      "date": "2026-11-28T20:43:34+05:30",
+      "subject": "feat: add MPEG Layer III MP3 frame parser and PCM waveform auditor",
+      "body": "Co-authored-by: factory-droid[bot] <138933559+factory-droid[bot]@users.noreply.github.com>",
+      "files": [
+        {
+          "path": "audio_audit.py",
+          "insertions": 226,
+          "deletions": 0,
+          "binary": false
+        }
+      ],
+      "files_changed": 1,
+      "insertions": 226,
+      "deletions": 0,
+      "category": "feat"
+    },
+    {
+      "hash": "06efd4bda59082d7355f316412b6f8ac393a1c4c",
+      "short_hash": "06efd4b",
+      "date": "2026-11-28T20:43:35+05:30",
+      "subject": "feat: add devlog CLI and HTTP Range-capable local audio server",
+      "body": "Co-authored-by: factory-droid[bot] <138933559+factory-droid[bot]@users.noreply.github.com>",
+      "files": [
+        {
+          "path": "devlog.py",
+          "insertions": 575,
+          "deletions": 0,
+          "binary": false
+        },
+        {
+          "path": "serve.py",
+          "insertions": 189,
+          "deletions": 0,
+          "binary": false
+        }
+      ],
+      "files_changed": 2,
+      "insertions": 764,
+      "deletions": 0,
+      "category": "feat"
+    },
+    {
+      "hash": "198d83bd4ad1a27b6afe957707afa589a4d5ed3d",
+      "short_hash": "198d83b",
+      "date": "2026-11-28T20:43:35+05:30",
+      "subject": "feat: add interactive synced-commit Audio Studio web app and 149 offline tests",
+      "body": "Co-authored-by: factory-droid[bot] <138933559+factory-droid[bot]@users.noreply.github.com>",
+      "files": [
+        {
+          "path": "studio/app.js",
+          "insertions": 1253,
+          "deletions": 0,
+          "binary": false
+        },
+        {
+          "path": "studio/index.html",
+          "insertions": 118,
+          "deletions": 0,
+          "binary": false
+        },
+        {
+          "path": "studio/styles.css",
+          "insertions": 506,
+          "deletions": 0,
+          "binary": false
+        },
+        {
+          "path": "test_devlog.py",
+          "insertions": 1495,
+          "deletions": 0,
+          "binary": false
+        }
+      ],
+      "files_changed": 4,
+      "insertions": 3372,
+      "deletions": 0,
+      "category": "feat"
+    }
+  ]
+}

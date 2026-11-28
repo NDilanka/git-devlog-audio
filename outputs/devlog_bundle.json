@@ -1,0 +1,490 @@
+{
+  "schema_version": 1,
+  "mode": "live",
+  "created_at": "2026-11-28T15:15:43Z",
+  "repo": {
+    "name": "day10-git-devlog-audio",
+    "branch": "main",
+    "commit_count": 6,
+    "date_start": "2026-11-28T20:43:34+05:30",
+    "date_end": "2026-11-28T20:43:35+05:30",
+    "total_files_touched": 15,
+    "total_insertions": 5413,
+    "total_deletions": 0,
+    "unique_files": [
+      ".gitignore",
+      "LICENSE",
+      "audio_audit.py",
+      "devlog.py",
+      "fact_gate.py",
+      "git_extract.py",
+      "gmi_clients.py",
+      "pricing_snapshot.json",
+      "pytest.ini",
+      "requirements.txt",
+      "serve.py",
+      "studio/app.js",
+      "studio/index.html",
+      "studio/styles.css",
+      "test_devlog.py"
+    ],
+    "commits": [
+      {
+        "hash": "4ea26b28ca7a436665998db3ac5aa67af85ea544",
+        "short_hash": "4ea26b2",
+        "date": "2026-11-28T20:43:34+05:30",
+        "subject": "feat: add pricing snapshot and git telemetry extractor",
+        "category": "feat",
+        "files_changed": 6,
+        "insertions": 291,
+        "deletions": 0,
+        "files": [
+          {
+            "path": ".gitignore",
+            "insertions": 6,
+            "deletions": 0,
+            "binary": false
+          },
+          {
+            "path": "LICENSE",
+            "insertions": 21,
+            "deletions": 0,
+            "binary": false
+          },
+          {
+            "path": "git_extract.py",
+            "insertions": 241,
+            "deletions": 0,
+            "binary": false
+          },
+          {
+            "path": "pricing_snapshot.json",
+            "insertions": 16,
+            "deletions": 0,
+            "binary": false
+          },
+          {
+            "path": "pytest.ini",
+            "insertions": 4,
+            "deletions": 0,
+            "binary": false
+          },
+          {
+            "path": "requirements.txt",
+            "insertions": 3,
+            "deletions": 0,
+            "binary": false
+          }
+        ]
+      },
+      {
+        "hash": "b0bcd4b4f79506801ba8565e2db225d030a396f9",
+        "short_hash": "b0bcd4b",
+        "date": "2026-11-28T20:43:34+05:30",
+        "subject": "feat: add deterministic pre-TTS fact gate and chapter timing calibrator",
+        "category": "feat",
+        "files_changed": 1,
+        "insertions": 318,
+        "deletions": 0,
+        "files": [
+          {
+            "path": "fact_gate.py",
+            "insertions": 318,
+            "deletions": 0,
+            "binary": false
+          }
+        ]
+      },
+      {
+        "hash": "915e2da1c716770e5e4d09d4639539777f27b433",
+        "short_hash": "915e2da",
+        "date": "2026-11-28T20:43:34+05:30",
+        "subject": "feat: add stdlib GMI chat completions and MiniMax Speech 2.8 Turbo client",
+        "category": "feat",
+        "files_changed": 1,
+        "insertions": 442,
+        "deletions": 0,
+        "files": [
+          {
+            "path": "gmi_clients.py",
+            "insertions": 442,
+            "deletions": 0,
+            "binary": false
+          }
+        ]
+      },
+      {
+        "hash": "1743baffdc7c724ba9ec3f7ba1812ec4ec313734",
+        "short_hash": "1743baf",
+        "date": "2026-11-28T20:43:34+05:30",
+        "subject": "feat: add MPEG Layer III MP3 frame parser and PCM waveform auditor",
+        "category": "feat",
+        "files_changed": 1,
+        "insertions": 226,
+        "deletions": 0,
+        "files": [
+          {
+            "path": "audio_audit.py",
+            "insertions": 226,
+            "deletions": 0,
+            "binary": false
+          }
+        ]
+      },
+      {
+        "hash": "06efd4bda59082d7355f316412b6f8ac393a1c4c",
+        "short_hash": "06efd4b",
+        "date": "2026-11-28T20:43:35+05:30",
+        "subject": "feat: add devlog CLI and HTTP Range-capable local audio server",
+        "category": "feat",
+        "files_changed": 2,
+        "insertions": 764,
+        "deletions": 0,
+        "files": [
+          {
+            "path": "devlog.py",
+            "insertions": 575,
+            "deletions": 0,
+            "binary": false
+          },
+          {
+            "path": "serve.py",
+            "insertions": 189,
+            "deletions": 0,
+            "binary": false
+          }
+        ]
+      },
+      {
+        "hash": "198d83bd4ad1a27b6afe957707afa589a4d5ed3d",
+        "short_hash": "198d83b",
+        "date": "2026-11-28T20:43:35+05:30",
+        "subject": "feat: add interactive synced-commit Audio Studio web app and 149 offline tests",
+        "category": "feat",
+        "files_changed": 4,
+        "insertions": 3372,
+        "deletions": 0,
+        "files": [
+          {
+            "path": "studio/app.js",
+            "insertions": 1253,
+            "deletions": 0,
+            "binary": false
+          },
+          {
+            "path": "studio/index.html",
+            "insertions": 118,
+            "deletions": 0,
+            "binary": false
+          },
+          {
+            "path": "studio/styles.css",
+            "insertions": 506,
+            "deletions": 0,
+            "binary": false
+          },
+          {
+            "path": "test_devlog.py",
+            "insertions": 1495,
+            "deletions": 0,
+            "binary": false
+          }
+        ]
+      }
+    ]
+  },
+  "script": {
+    "title": "Day Ten Audio Pipeline Build Log",
+    "hook": "We spent today wiring up the entire audio generation stack from raw git data to a playable web interface.",
+    "full_narration": "We started by setting up the project foundation with a pricing snapshot and a git telemetry extractor. Next came the fact gate logic to validate content before text to speech conversion, paired with a chapter timing calibrator. We then built out the communication layer using standard library tools for chat completions and a dedicated client for the MiniMax speech model. The audio processing side got an mp3 frame parser and a pcm waveform auditor to inspect output quality. From there, we wrapped everything in a command line interface and added an http range capable server to stream the generated clips locally. Finally, we shipped an interactive web studio that syncs directly with commits, backed by nearly one hundred and fifty offline tests to keep the pipeline stable.",
+    "narration_chars": 778,
+    "chapters": [
+      {
+        "id": "ch1",
+        "heading": "Project Foundation and Telemetry",
+        "spoken_text": "We initialized the repository structure and added the telemetry extraction tool alongside configuration files.",
+        "commit_refs": [
+          "4ea26b2"
+        ],
+        "cited_files": [
+          ".gitignore",
+          "LICENSE",
+          "git_extract.py",
+          "pricing_snapshot.json",
+          "pytest.ini",
+          "requirements.txt"
+        ],
+        "start_sec": 0.0,
+        "end_sec": 9.62
+      },
+      {
+        "id": "ch2",
+        "heading": "Fact Validation and Timing",
+        "spoken_text": "We implemented a strict validation step to check facts before they reach the speech synthesizer, along with timing controls.",
+        "commit_refs": [
+          "b0bcd4b"
+        ],
+        "cited_files": [
+          "fact_gate.py"
+        ],
+        "start_sec": 9.62,
+        "end_sec": 20.46
+      },
+      {
+        "id": "ch3",
+        "heading": "Model Communication Layer",
+        "spoken_text": "We connected the system to external language models and configured the specific voice synthesis endpoint.",
+        "commit_refs": [
+          "915e2da"
+        ],
+        "cited_files": [
+          "gmi_clients.py"
+        ],
+        "start_sec": 20.46,
+        "end_sec": 29.63
+      },
+      {
+        "id": "ch4",
+        "heading": "Audio Inspection Tools",
+        "spoken_text": "We wrote code to read compressed audio frames and analyze the raw digital sound waves for quality checks.",
+        "commit_refs": [
+          "1743baf"
+        ],
+        "cited_files": [
+          "audio_audit.py"
+        ],
+        "start_sec": 29.63,
+        "end_sec": 38.81
+      },
+      {
+        "id": "ch5",
+        "heading": "Command Interface and Server",
+        "spoken_text": "We exposed the pipeline through a terminal command and set up a local server that supports partial file downloads.",
+        "commit_refs": [
+          "06efd4b"
+        ],
+        "cited_files": [
+          "devlog.py",
+          "serve.py"
+        ],
+        "start_sec": 38.81,
+        "end_sec": 48.78
+      },
+      {
+        "id": "ch6",
+        "heading": "Web Studio and Testing",
+        "spoken_text": "We delivered a browser based dashboard that tracks development progress and included a comprehensive test suite.",
+        "commit_refs": [
+          "198d83b"
+        ],
+        "cited_files": [
+          "studio/app.js",
+          "studio/index.html",
+          "studio/styles.css",
+          "test_devlog.py"
+        ],
+        "start_sec": 48.78,
+        "end_sec": 58.57
+      }
+    ]
+  },
+  "verification": {
+    "passed": true,
+    "grounded_commit_count": 6,
+    "total_repo_commits": 6,
+    "grounded_file_count": 15,
+    "narration_chars": 778,
+    "checks": [
+      {
+        "name": "required_fields",
+        "passed": true,
+        "detail": "title, hook, chapters present"
+      },
+      {
+        "name": "chapter_count",
+        "passed": true,
+        "detail": "6 chapters"
+      },
+      {
+        "name": "chapter_fields",
+        "passed": true,
+        "detail": "all chapter fields present and well-typed"
+      },
+      {
+        "name": "commit_grounding",
+        "passed": true,
+        "detail": "6 distinct commits grounded"
+      },
+      {
+        "name": "file_grounding",
+        "passed": true,
+        "detail": "15 distinct files grounded"
+      },
+      {
+        "name": "narration_length",
+        "passed": true,
+        "detail": "778 chars within [250, 1050]"
+      },
+      {
+        "name": "spoken_hygiene",
+        "passed": true,
+        "detail": "no markdown, raw URLs, raw hashes, dashes, or hype words"
+      },
+      {
+        "name": "coverage",
+        "passed": true,
+        "detail": "6/6 commits covered (1.0)"
+      },
+      {
+        "name": "tts_cost",
+        "passed": true,
+        "detail": "46680 micro-USD for 778 chars"
+      }
+    ],
+    "errors": [],
+    "warnings": []
+  },
+  "audio": {
+    "file": "outputs/devlog.mp3",
+    "file_bytes": 938292,
+    "sha256": "a15e2221915f04ad2e976405c699855c8211b1d9c8b5bda9c241652708a62ef6",
+    "duration_seconds": 58.572,
+    "sample_rate_hz": 32000,
+    "bitrate_kbps": 128,
+    "channel_mode": "joint_stereo",
+    "frame_count": 1627,
+    "voice_id": "English_Steadymentor",
+    "waveform_source": "pcm_rms",
+    "waveform_peaks": [
+      0.934,
+      0.75,
+      0.687,
+      0.758,
+      0.628,
+      0.47,
+      0.793,
+      0.41,
+      0.74,
+      0.739,
+      0.323,
+      0.633,
+      0.643,
+      0.631,
+      0.395,
+      0.625,
+      0.905,
+      0.406,
+      0.354,
+      0.562,
+      0.265,
+      0.749,
+      0.686,
+      0.645,
+      0.45,
+      0.325,
+      0.997,
+      0.741,
+      0.627,
+      0.292,
+      0.519,
+      0.936,
+      0.642,
+      0.436,
+      0.491,
+      0.3,
+      0.37,
+      0.842,
+      0.38,
+      0.74,
+      0.565,
+      0.338,
+      0.592,
+      1.0,
+      0.736,
+      0.349,
+      0.766,
+      0.629,
+      0.731,
+      0.513,
+      0.33,
+      0.688,
+      0.876,
+      0.772,
+      0.233,
+      0.505,
+      0.496,
+      0.461,
+      0.378,
+      0.869,
+      0.794,
+      0.727,
+      0.597,
+      0.922,
+      0.433,
+      0.169,
+      0.944,
+      0.772,
+      0.84,
+      0.779,
+      0.711,
+      0.261,
+      0.985,
+      0.865,
+      0.6,
+      0.222,
+      0.791,
+      0.143,
+      0.844,
+      0.819,
+      0.764,
+      0.403,
+      0.336,
+      0.687,
+      0.502,
+      0.501,
+      0.084,
+      0.768,
+      0.795,
+      0.684,
+      0.707,
+      0.577,
+      0.15,
+      0.505,
+      0.496,
+      0.389
+    ]
+  },
+  "gmi_run": {
+    "pricing_basis": "GMI Cloud list price snapshot (2026-11-28), GMI-hosted models only",
+    "total_list_price_micro_usd": 52369,
+    "total_list_price_usd": 0.052369,
+    "total_elapsed_seconds": 89.909,
+    "stages": [
+      {
+        "step": 1,
+        "name": "script",
+        "label": "Grounded Devlog Script",
+        "model_id": "Qwen/Qwen3.6-35B-A3B",
+        "request_id": "chatcmpl-f719979f-b9a7-94cd-b35e-9d5212840f09",
+        "status": "success",
+        "elapsed_seconds": 29.654,
+        "prompt_tokens": 1001,
+        "completion_tokens": 3664,
+        "list_price_micro_usd": 5689,
+        "list_price_usd": 0.005689
+      },
+      {
+        "step": 2,
+        "name": "audio",
+        "label": "Narrated Audio (MiniMax 2.8 Turbo)",
+        "model_id": "minimax-tts-speech-2.8-turbo",
+        "request_id": "bcaaaa19-2562-4007-9ea5-5a617fddb32c",
+        "status": "success",
+        "elapsed_seconds": 59.862,
+        "narration_chars": 778,
+        "list_price_micro_usd": 46680,
+        "list_price_usd": 0.04668
+      }
+    ]
+  }
+}
