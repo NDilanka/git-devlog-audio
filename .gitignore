@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+x-thread-draft.md
+scripts/tmp/
+*.pyc
+.env

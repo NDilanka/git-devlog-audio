@@ -1,0 +1,3 @@
+# Runtime: pure Python standard library, no external runtime dependencies.
+# Test-only dependency:
+pytest>=8.0

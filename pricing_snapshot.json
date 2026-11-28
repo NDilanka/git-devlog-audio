@@ -1,0 +1,16 @@
+{
+  "captured_date": "2026-11-28",
+  "pricing_basis": "GMI Cloud list price snapshot (2026-11-28), GMI-hosted models only",
+  "models": {
+    "Qwen/Qwen3.6-35B-A3B": {
+      "role": "script",
+      "prompt_per_token_usd": 0.000000248,
+      "completion_per_token_usd": 0.000001485
+    },
+    "minimax-tts-speech-2.8-turbo": {
+      "role": "audio",
+      "per_character_micro_usd": 60,
+      "per_1000_characters_usd": 0.060
+    }
+  }
+}
