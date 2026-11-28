@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Devlog Audio Studio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="masthead">
+      <div class="masthead-main">
+        <p class="kicker"><span class="kicker-mark" aria-hidden="true"></span>Synced-commit devlog &middot; Audio studio</p>
+        <h1 id="repo-title">Loading devlog&hellip;</h1>
+        <p id="hook-line" class="hook"></p>
+      </div>
+      <div class="masthead-side">
+        <span id="badge-mode" class="badge badge-demo" role="status">Loading</span>
+        <p id="repo-meta" class="meta mono"></p>
+      </div>
+    </header>
+
+    <div id="error-banner" class="error-banner" role="alert" hidden></div>
+
+    <section class="player" aria-label="Audio player">
+      <div id="wave-wrap" class="wave-wrap">
+        <canvas id="wave-canvas" class="wave-canvas" role="slider" tabindex="0" aria-label="Waveform scrubber. Click or drag to seek." aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
+        <div id="wave-labels" class="wave-labels" aria-hidden="true"></div>
+      </div>
+
+      <div class="readout">
+        <div class="time mono"><span id="time-current">00:00.0</span><span class="sep">/</span><span id="time-total">00:00</span></div>
+        <p id="live-chapter-label" class="live-chapter">Ready</p>
+        <div class="vu" aria-hidden="true">
+          <span class="vu-label mono">LEVEL</span>
+          <div id="vu-meter" class="vu-track"><div id="vu-fill" class="vu-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="transport" role="toolbar" aria-label="Transport controls">
+        <button id="btn-prev-ch" class="btn btn-ghost" type="button" title="Previous chapter ( [ )">&#9664;&#9664; Prev ch</button>
+        <button id="btn-back" class="btn btn-ghost" type="button" title="Back 5 seconds (Left arrow)">&#8630; 5s</button>
+        <button id="btn-play" class="btn btn-primary" type="button" title="Play / pause (Space)" aria-pressed="false"><span id="play-label">Play</span></button>
+        <button id="btn-fwd" class="btn btn-ghost" type="button" title="Forward 5 seconds (Right arrow)">5s &#8631;</button>
+        <button id="btn-next-ch" class="btn btn-ghost" type="button" title="Next chapter ( ] )">Next ch &#9654;&#9654;</button>
+        <button id="btn-speed" class="btn btn-ghost mono" type="button" title="Playback speed">1.0x</button>
+        <a id="btn-download" class="btn btn-ghost" href="../outputs/devlog.mp3" download="devlog.mp3">Download MP3</a>
+        <button id="btn-export" class="btn btn-ink" type="button" title="Export 1600 x 900 audiogram PNG">Export PNG</button>
+      </div>
+
+      <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
+    </section>
+
+    <main class="layout">
+      <section class="chapters-col" aria-labelledby="chapters-heading">
+        <div class="section-head">
+          <h2 id="chapters-heading">Chapters</h2>
+          <span id="chapter-count" class="mono muted small"></span>
+        </div>
+        <div id="chapter-scroll" class="chapter-scroll">
+          <ol id="chapter-list" class="chapter-list"></ol>
+        </div>
+      </section>
+
+      <aside class="inspector" aria-label="Inspector">
+        <div class="tablist" role="tablist" aria-label="Inspector tabs">
+          <button id="tab-fact" class="tab" role="tab" type="button" aria-selected="true" aria-controls="panel-fact" tabindex="0">Fact Gate</button>
+          <button id="tab-diffs" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel-diffs" tabindex="-1">Commit Diffs</button>
+          <button id="tab-gmi" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel-gmi" tabindex="-1">GMI Receipt</button>
+        </div>
+
+        <section id="panel-fact" class="panel" role="tabpanel" aria-labelledby="tab-fact">
+          <div class="verdict"><span id="fact-status" class="badge badge-neutral">Checking</span></div>
+          <dl class="stat-grid">
+            <div><dt>Grounded commits</dt><dd id="fact-commits" class="mono">&ndash;</dd></div>
+            <div><dt>Grounded files</dt><dd id="fact-files" class="mono">&ndash;</dd></div>
+            <div><dt>Narration</dt><dd id="fact-chars" class="mono">&ndash;</dd></div>
+          </dl>
+          <div class="ratio" aria-hidden="true"><div id="fact-ratio-fill" class="ratio-fill"></div></div>
+          <p id="fact-ratio-label" class="small muted"></p>
+          <h3 class="sub-head">Checks</h3>
+          <ul id="fact-checks" class="check-list"></ul>
+          <h3 class="sub-head">Errors</h3>
+          <ul id="fact-errors" class="issue-list"></ul>
+          <h3 class="sub-head">Warnings</h3>
+          <ul id="fact-warnings" class="issue-list"></ul>
+        </section>
+
+        <section id="panel-diffs" class="panel" role="tabpanel" aria-labelledby="tab-diffs" hidden>
+          <p id="diff-summary" class="small mono muted"></p>
+          <ol id="diff-list" class="diff-list"></ol>
+        </section>
+
+        <section id="panel-gmi" class="panel" role="tabpanel" aria-labelledby="tab-gmi" hidden>
+          <div class="gmi-totals">
+            <div>
+              <span class="label">Total list cost</span>
+              <strong id="gmi-total-usd" class="mono">&ndash;</strong>
+              <span id="gmi-total-micro" class="small mono muted"></span>
+            </div>
+            <div>
+              <span class="label">Total elapsed</span>
+              <strong id="gmi-total-elapsed" class="mono">&ndash;</strong>
+            </div>
+          </div>
+          <p id="gmi-pricing" class="small mono muted"></p>
+          <div id="gmi-stages" class="stages"></div>
+          <div id="gmi-audio-specs" class="audio-specs"></div>
+          <p id="gmi-footer" class="footer-note">GMI-hosted models only, not the whole market</p>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <audio id="audio" preload="metadata"></audio>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
