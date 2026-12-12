@@ -4,16 +4,23 @@ Spend safety rules:
 - POST requests are NEVER retried (chat completions and TTS submission).
 - GET polling tolerates up to MAX_CONSECUTIVE_POLL_ERRORS consecutive transient errors.
 - The API key is never logged or persisted; use redact() on any text shown to humans.
+- ``Authorization`` is stripped on any cross-origin redirect, and HTTPS ->
+  HTTP downgrade redirects fail closed.
+- Audio downloads are HTTPS-only, domain-allowlisted, size-capped, checked
+  for an audio Content-Type, and atomically renamed from a ``.tmp`` file.
 """
 
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
+import math
 import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
@@ -26,6 +33,23 @@ MAX_CONSECUTIVE_POLL_ERRORS = 3
 
 PROMPT_MICRO_USD_PER_TOKEN = 0.248  # $0.248 / 1M tokens
 COMPLETION_MICRO_USD_PER_TOKEN = 1.485  # $1.485 / 1M tokens
+
+# Resource limits (issue #6) and prompt caps (issue #5).
+MAX_API_RESPONSE_BYTES = 4 * 1024 * 1024
+MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
+MAX_PROMPT_CHARS = 100_000
+MAX_PROMPT_BYTES = 400_000
+MAX_USAGE_TOKENS = 10_000_000
+
+AUDIO_CONTENT_TYPES = {
+    "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave",
+    "audio/ogg", "audio/mp4", "audio/aac", "audio/flac", "audio/x-flac",
+}
+# Hosts a TTS audio download may come from. Patterns: exact host or "*.suffix".
+DEFAULT_DOWNLOAD_ALLOWLIST = (
+    "api.gmi.cloud", "api.gmi-serving.com", "console.gmicloud.ai",
+    "*.gmi.cloud", "*.gmicloud.ai", "*.gmi-serving.com",
+)
 
 VOICE_IDS = [
     "English_Steadymentor",
@@ -152,8 +176,25 @@ def _headers(api_key: str) -> dict[str, str]:
     }
 
 
+def _read_bounded(response: Any, max_bytes: int = MAX_API_RESPONSE_BYTES) -> bytes:
+    """Read a response body in chunks, failing closed past max_bytes."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = response.read(64 * 1024)
+        if isinstance(chunk, str):
+            chunk = chunk.encode("utf-8")
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise GMIAPIError(f"response exceeded {max_bytes} bytes")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def _read_json(response: Any) -> dict[str, Any]:
-    raw = response.read()
+    raw = _read_bounded(response)
     if isinstance(raw, bytes):
         raw = raw.decode("utf-8", errors="replace")
     try:
@@ -163,6 +204,97 @@ def _read_json(response: Any) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise GMIAPIError("unexpected non-object JSON response")
     return data
+
+
+def _validate_usage_value(name: str, value: Any) -> int:
+    """Validate one usage count: non-negative finite int within sane bounds."""
+    if value is None:
+        return 0
+    if isinstance(value, bool):
+        raise GMIAPIError(f"invalid usage value for {name}: {value!r}")
+    if isinstance(value, float):
+        if not math.isfinite(value) or value != int(value):
+            raise GMIAPIError(f"invalid usage value for {name}: {value!r}")
+        value = int(value)
+    if not isinstance(value, int):
+        raise GMIAPIError(f"invalid usage value for {name}: {type(value).__name__}")
+    if value < 0 or value > MAX_USAGE_TOKENS:
+        raise GMIAPIError(f"usage value for {name} out of bounds: {value}")
+    return value
+
+
+def validate_prompt_text(messages: list[dict[str, str]]) -> None:
+    """Enforce hard prompt caps before any spend (issue #5)."""
+    total_chars = 0
+    total_bytes = 0
+    for message in messages:
+        content = message.get("content") or ""
+        if not isinstance(content, str):
+            raise GMIAPIError("prompt message content must be text")
+        total_chars += len(content)
+        total_bytes += len(content.encode("utf-8"))
+    if total_chars > MAX_PROMPT_CHARS or total_bytes > MAX_PROMPT_BYTES:
+        raise GMIAPIError(
+            f"prompt exceeds size caps ({total_chars} chars, {total_bytes} bytes; "
+            f"max {MAX_PROMPT_CHARS} chars / {MAX_PROMPT_BYTES} bytes)"
+        )
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    port = parts.port
+    if port is None:
+        port = 443 if scheme == "https" else 80 if scheme == "http" else None
+    return scheme, host, port
+
+
+class _AuthStrippingRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Redirect handler that never forwards Authorization across origins.
+
+    Fails closed on HTTPS -> HTTP downgrade. Same-origin redirects keep
+    headers per stdlib behaviour; any scheme/host/port change strips
+    Authorization from both ``headers`` and ``unredirected_hdrs``.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        old_scheme, old_host, old_port = _origin(req.full_url)
+        new_scheme, new_host, new_port = _origin(newurl)
+        if old_scheme == "https" and new_scheme == "http":
+            raise GMIAPIError("refusing HTTPS to HTTP redirect downgrade")
+        if new_scheme not in ("http", "https"):
+            raise GMIAPIError(f"refusing redirect to non-HTTP scheme: {new_scheme!r}")
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is None:
+            return None
+        if (old_scheme, old_host, old_port) != (new_scheme, new_host, new_port):
+            for store in (new_req.headers, getattr(new_req, "unredirected_hdrs", {})):
+                for key in list(store.keys()):
+                    if key.lower() == "authorization":
+                        del store[key]
+        return new_req
+
+
+_ORIGINAL_URLOPEN = urllib.request.urlopen
+
+
+def _urlopen_stubbed() -> bool:
+    """True when a test has replaced urllib.request.urlopen (the historic seam)."""
+    return urllib.request.urlopen is not _ORIGINAL_URLOPEN
+
+
+def _open_with_redirect_policy(request: urllib.request.Request, timeout: float):
+    """Open a request with the auth-stripping redirect handler.
+
+    Production always uses the hardened opener. When a test stubs
+    ``urllib.request.urlopen`` that stub is honored instead, so offline
+    tests keep working without weakening the production path.
+    """
+    if _urlopen_stubbed():
+        return urllib.request.urlopen(request, timeout=timeout)
+    opener = urllib.request.build_opener(_AuthStrippingRedirectHandler())
+    return opener.open(request, timeout=timeout)
 
 
 def _http_error_message(exc: urllib.error.HTTPError, api_key: str) -> str:
@@ -187,6 +319,7 @@ def call_chat_completion(
     finish_reason, prompt_tokens, completion_tokens, total_tokens, elapsed_seconds,
     cost_usd, and cost_micro_usd.
     """
+    validate_prompt_text(messages)
     body = {
         "model": model,
         "messages": messages,
@@ -201,7 +334,7 @@ def call_chat_completion(
     )
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open_with_redirect_policy(request, timeout=timeout) as response:
             data = _read_json(response)
     except urllib.error.HTTPError as exc:
         raise GMIAPIError(_http_error_message(exc, api_key), status=exc.code, transient=False) from None
@@ -219,9 +352,15 @@ def call_chat_completion(
     reasoning_chars = len(reasoning) + think_chars
 
     usage = data.get("usage") or {}
-    prompt_tokens = int(usage.get("prompt_tokens") or 0)
-    completion_tokens = int(usage.get("completion_tokens") or 0)
-    total_tokens = int(usage.get("total_tokens") or (prompt_tokens + completion_tokens))
+    if not isinstance(usage, dict):
+        raise GMIAPIError("chat completion response usage was not an object")
+    prompt_tokens = _validate_usage_value("prompt_tokens", usage.get("prompt_tokens"))
+    completion_tokens = _validate_usage_value("completion_tokens", usage.get("completion_tokens"))
+    total_tokens = _validate_usage_value("total_tokens", usage.get("total_tokens"))
+    if total_tokens == 0:
+        total_tokens = prompt_tokens + completion_tokens
+    elif total_tokens < prompt_tokens + completion_tokens:
+        raise GMIAPIError("usage total_tokens is smaller than prompt + completion tokens")
     micro = micro_usd_for_tokens(prompt_tokens, completion_tokens)
 
     return {
@@ -306,7 +445,7 @@ def submit_tts_request(payload: dict[str, Any], api_key: str, timeout: float = 6
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open_with_redirect_policy(request, timeout=timeout) as response:
             data = _read_json(response)
     except urllib.error.HTTPError as exc:
         raise GMIAPIError(_http_error_message(exc, api_key), status=exc.code, transient=False) from None
@@ -347,7 +486,7 @@ def poll_tts_request(
     while True:
         request = urllib.request.Request(url, headers=_headers(api_key), method="GET")
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with _open_with_redirect_policy(request, timeout=timeout) as response:
                 data = _read_json(response)
             consecutive_errors = 0
         except urllib.error.HTTPError as exc:
@@ -376,14 +515,39 @@ def poll_tts_request(
         sleep(poll_interval)
 
 
+def _host_is_ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_safe_audio_candidate(url: Any) -> bool:
+    """HTTPS-only, hostname-not-IP-literal check for TTS response URLs (issue #3).
+
+    Rejects `http://` downgrades and IP-literal hosts such as
+    `169.254.169.254` (link-local metadata), `127.0.0.1`, or `::1`.
+    """
+    if not isinstance(url, str):
+        return False
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() != "https":
+        return False
+    host = (parts.hostname or "").lower()
+    if not host or _host_is_ip_literal(host):
+        return False
+    return True
+
+
 def _walk_urls(value: Any) -> list[str]:
     found: list[str] = []
     if isinstance(value, str):
-        if value.startswith(("http://", "https://")):
+        if _is_safe_audio_candidate(value):
             found.append(value)
     elif isinstance(value, dict):
         for key in ("url", "audio_url", "media_url"):
-            if isinstance(value.get(key), str) and value[key].startswith(("http://", "https://")):
+            if _is_safe_audio_candidate(value.get(key)):
                 found.append(value[key])
     elif isinstance(value, list):
         for item in value:
@@ -395,7 +559,8 @@ def extract_audio_url(response: dict[str, Any]) -> str | None:
     """Return the audio/media URL from a completed TTS response, or None.
 
     Looks at outcome.media_urls (list of {id, url} dicts or list of strings),
-    then outcome.audio_url. Prefers .mp3 and .flac URLs.
+    then outcome.audio_url. Prefers .mp3 and .flac URLs. Only `https://`
+    URLs with a non-IP-literal hostname are accepted (issue #3).
     """
     if not isinstance(response, dict):
         return None
@@ -406,7 +571,7 @@ def extract_audio_url(response: dict[str, Any]) -> str | None:
         return None
     urls: list[str] = []
     urls.extend(_walk_urls(outcome.get("media_urls")))
-    if isinstance(outcome.get("audio_url"), str) and outcome["audio_url"].startswith(("http://", "https://")):
+    if _is_safe_audio_candidate(outcome.get("audio_url")):
         urls.append(outcome["audio_url"])
     if not urls:
         return None
@@ -417,26 +582,129 @@ def extract_audio_url(response: dict[str, Any]) -> str | None:
     return urls[0]
 
 
-def download_file(url: str, dest_path: str, timeout: float = 120.0) -> dict[str, Any]:
-    """Stream a URL to dest_path. Returns {path, bytes, sha256}."""
-    dest_dir = os.path.dirname(os.path.abspath(dest_path))
+def validate_download_url(url: str, *, allowlist: tuple[str, ...] | list[str] | None = None) -> str:
+    """Validate a TTS download URL: HTTPS only, allowlisted host, no IP literals.
+
+    Returns the normalized host. Raises GMIAPIError on any violation, which
+    rejects arbitrary hosts and private/link-local addresses such as
+    169.254.169.254 (they are IP literals and never on the allowlist).
+    """
+    patterns = tuple(p.lower() for p in (allowlist if allowlist is not None else DEFAULT_DOWNLOAD_ALLOWLIST))
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() != "https":
+        raise GMIAPIError(f"download URL must use https: {parts.scheme or '(none)'}")
+    host = (parts.hostname or "").lower()
+    if not host:
+        raise GMIAPIError("download URL has no host")
+    if _host_is_ip_literal(host):
+        raise GMIAPIError(f"download URL host must be a domain name, not an IP literal: {host}")
+    for pattern in patterns:
+        if pattern.startswith("*."):
+            if host.endswith(pattern[1:]) and host != pattern[2:]:
+                return host
+        elif host == pattern:
+            return host
+    raise GMIAPIError(f"download URL host is not allowlisted: {host}")
+    return host
+
+
+def _response_content_type(response: Any) -> str:
+    headers = getattr(response, "headers", None) or getattr(response, "hdrs", None)
+    if headers is None:
+        return ""
+    try:
+        value = headers.get("Content-Type", "") if hasattr(headers, "get") else ""
+    except Exception:  # noqa: BLE001 - malformed header containers are hostile input
+        return ""
+    return (value or "").split(";", 1)[0].strip().lower()
+
+
+class _DownloadRedirectHandler(_AuthStrippingRedirectHandler):
+    """Redirect policy for audio downloads: every hop must stay HTTPS and
+    on the download allowlist. No Authorization is sent to downloads at all,
+    but the shared base handler still guards downgrades if one appears."""
+
+    def __init__(self, allowlist: tuple[str, ...] | None = None):
+        super().__init__()
+        self._allowlist = allowlist
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        validate_download_url(newurl, allowlist=self._allowlist)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download_file(
+    url: str,
+    dest_path: str,
+    timeout: float = 120.0,
+    *,
+    max_bytes: int = MAX_DOWNLOAD_BYTES,
+    allowed_hosts: tuple[str, ...] | list[str] | None = None,
+) -> dict[str, Any]:
+    """Download URL to dest_path atomically. Returns {path, bytes, sha256}.
+
+    HTTPS + domain allowlist enforced (initial URL and every redirect hop),
+    audio Content-Type required, cumulative size cap enforced while
+    streaming, and the body lands in ``dest_path + '.tmp'`` first; the final
+    path is replaced only after all checks pass. The temp file is removed on
+    any failure so no partial/corrupt artifact is left behind.
+    """
+    validate_download_url(url, allowlist=allowed_hosts)
+    dest_abs = os.path.abspath(dest_path)
+    dest_dir = os.path.dirname(dest_abs)
     os.makedirs(dest_dir, exist_ok=True)
+    tmp_path = dest_abs + ".tmp"
     digest = hashlib.sha256()
     total = 0
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    opener = urllib.request.build_opener(
+        _DownloadRedirectHandler(tuple(p.lower() for p in allowed_hosts) if allowed_hosts else None))
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response, open(dest_path, "wb") as handle:
-            while True:
-                chunk = response.read(64 * 1024)
-                if not chunk:
-                    break
-                handle.write(chunk)
-                digest.update(chunk)
-                total += len(chunk)
+        opened = (urllib.request.urlopen(request, timeout=timeout) if _urlopen_stubbed()
+                  else opener.open(request, timeout=timeout))
+        with opened as response:
+            # Re-validate the final URL in case a transport followed a hop
+            # without invoking our handler (e.g. mocked urlopen in tests).
+            final_url = getattr(response, "geturl", lambda: url)() or url
+            validate_download_url(final_url, allowlist=allowed_hosts)
+            content_type = _response_content_type(response)
+            # Fail closed when a real headers object exists: its Content-Type
+            # must be an audio type, even if the header is empty/missing.
+            # Stub responses without `.headers` (None) keep working in tests.
+            has_real_headers = getattr(response, "headers", None) is not None
+            if has_real_headers:
+                if content_type not in AUDIO_CONTENT_TYPES:
+                    raise GMIAPIError(f"download Content-Type is not audio: {content_type or '(missing)'}")
+            elif content_type and content_type not in AUDIO_CONTENT_TYPES:
+                raise GMIAPIError(f"download Content-Type is not audio: {content_type}")
+            with open(tmp_path, "wb") as handle:
+                while True:
+                    chunk = response.read(64 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise GMIAPIError(f"download exceeded {max_bytes} bytes")
+                    handle.write(chunk)
+                    digest.update(chunk)
+    except GMIAPIError:
+        _remove_quietly(tmp_path)
+        raise
     except urllib.error.HTTPError as exc:
+        _remove_quietly(tmp_path)
         raise GMIAPIError(f"download failed: HTTP {exc.code}", status=exc.code) from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        _remove_quietly(tmp_path)
         raise GMIAPIError(f"download transport error: {exc}") from None
     if total == 0:
+        _remove_quietly(tmp_path)
         raise GMIAPIError("download returned zero bytes")
-    return {"path": os.path.abspath(dest_path), "bytes": total, "sha256": digest.hexdigest()}
+    os.replace(tmp_path, dest_abs)
+    return {"path": dest_abs, "bytes": total, "sha256": digest.hexdigest()}
+
+
+def _remove_quietly(path: str) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        pass

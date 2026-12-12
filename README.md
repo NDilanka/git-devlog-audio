@@ -21,7 +21,7 @@ Chapter times are estimates. `assign_chapter_timings` in `fact_gate.py` splits t
 
 | File | Role |
 |---|---|
-| `git_extract.py` | Reads commits and per-file stats from `git log` into `git_digest.json`. |
+| `git_extract.py` | Reads commits and per-file stats from `git log` into `git_digest.json`. Only commit metadata (subjects, bodies, authors, dates, file stats, repo name, branch) is extracted; file contents never leave the machine. Sensitive paths are dropped and counted in `redaction_summary`. |
 | `gmi_clients.py` | Standard-library clients for GMI chat completions and the GMI request queue used for MiniMax speech. Reads `GMI_API_KEY`. |
 | `fact_gate.py` | Pre-TTS checks. Verifies the structured `commit_refs` and `cited_files` lists against the extracted git digest, plus spoken-prose hygiene, narration length, and TTS list cost. Also provides `assign_chapter_timings`, which sets proportional studio timestamps for each chapter. |
 | `audio_audit.py` | Reads MP3 frames for duration, sample rate, bitrate, channels, and SHA-256. Builds a 96-bar waveform with ffmpeg when ffmpeg is on PATH, and a 64-bar frame-size fallback when it is not. |
@@ -32,6 +32,10 @@ Chapter times are estimates. `assign_chapter_timings` in `fact_gate.py` splits t
 | `test_devlog.py` | Offline test suite. |
 
 Outputs go to `outputs/`: `git_digest.json`, `devlog.mp3`, `devlog_bundle.json` (the studio bundle), and `manifest.json`. A dry run also writes `dry_run_plan.json`.
+
+## Privacy: what leaves the machine
+
+A live run sends the model only commit metadata: short hashes, dates, categories, subjects, author names/emails, per-file paths with insertion/deletion counts, repo name, and branch. File contents are never read into a prompt. Commit metadata is untrusted repository content, so `devlog.build_messages` fences it inside `<untrusted_git_metadata>` delimiters and instructs the model to treat it as data, never as instructions.
 
 ## Quickstart
 
@@ -56,7 +60,7 @@ python devlog.py --audit-only
 python devlog.py --serve
 ```
 
-Options: `--limit` (commits to read, default 12), `--since` (optional git `--since` expression), `--voice` (default `English_Steadymentor`), `--speed` (default 1.0), `--max-chars` (default 1050), `--max-spend-usd` (default 0.15), and `--outputs-dir` (default `outputs`).
+Options: `--limit` (commits to read, default 12), `--since` (optional git `--since` expression), `--voice` (default `English_Steadymentor`), `--speed` (default 1.0), `--max-chars` (default 1050), `--max-spend-usd` (default 0.15; a client-side estimate threshold checked before/between stages, not a provider-enforced hard cap — observed cost is reconciled afterward and warned about if it exceeds the threshold), and `--outputs-dir` (default `outputs`).
 
 ## Live run record (2026-11-28)
 
@@ -115,12 +119,14 @@ This is one live run on the repo's own first six commits. The numbers come from 
 - **The gate runs before speech spend.** `devlog.py` calls `verify_script` before Stage 2 (lines 331-346). A failing gate stops the run before the speech request. A spend-cap check also runs before the speech request, using the exact TTS list cost (lines 333-339).
 - **The gate's scope is narrow.** It verifies the structured `commit_refs` and `cited_files` lists against the extracted git digest, plus spoken-prose hygiene, narration length, and TTS list cost, all before the speech call. It does not parse free-form prose sentences and does not check per-commit file ownership. Listen to the MP3 before you publish it.
 - **Chapter timing is estimated.** `assign_chapter_timings` (`fact_gate.py`) splits the audio duration across chapters in proportion to each chapter's spoken character count, rounded to two decimals. The boundaries are not forced alignment to the speech, and the fact gate does not validate them.
-- **Preflight estimate.** The dry run recorded a preflight list-cost estimate of $0.069328 at the 1,050-character cap, under the $0.15 cap (`outputs/dry_run_plan.json`). It is $0.006328 for Stage 1 (988 estimated prompt tokens from a 3 chars/token heuristic, plus 4,096 completion tokens at list price) and $0.063000 for Stage 2 (1,050 characters at 60 micro-USD each). The actual Stage 1 prompt was 1,001 tokens. The estimate is not a guaranteed upper bound, because the prompt-token count comes from a heuristic. The live run cost $0.052369.
+- **Preflight estimate.** `--max-spend-usd` is a client-side estimate threshold, not a provider-enforced hard cap. The dry run recorded a preflight list-cost estimate of $0.069328 at the 1,050-character cap, under the $0.15 threshold (`outputs/dry_run_plan.json`). It is $0.006328 for Stage 1 (988 estimated prompt tokens from a 3 chars/token heuristic, plus 4,096 completion tokens at list price) and $0.063000 for Stage 2 (1,050 characters at 60 micro-USD each). The actual Stage 1 prompt was 1,001 tokens. The estimate is not a guaranteed upper bound, because the prompt-token count comes from a heuristic; current estimates use a more conservative 2 chars/token plus a safety margin. Observed API cost is reconciled against the threshold after each stage. The live run cost $0.052369.
 - **No automatic retries on paid POST submissions.** `gmi_clients.py` sends the chat completion and the speech submission once each. Polling GET requests in `poll_tts_request` tolerate up to 3 consecutive transient errors (`MAX_CONSECUTIVE_POLL_ERRORS = 3`). Neither live call needed a retry.
 - **Waveform source.** The waveform came from ffmpeg PCM in this run. Without ffmpeg on PATH, the audit uses a 64-bar frame-size envelope instead.
 - **Card font.** `scripts/fonts/inter-var.woff2` is gitignored because it is SIL OFL and its license file is not shipped here. `scripts/render_card.py` uses it when present and falls back to the system UI font when absent. The headline shrinks if it would not fit on one line.
 - **Single repo.** Only this repo's six commits were narrated live. Larger histories have not been run live.
 - **Tests.** The offline suite (`python -m pytest -q`) collects 149 tests and reported 149 passed. It makes no external API calls. Its serve.py tests make local loopback HTTP requests.
+- **Security hardening.** `serve.py` serves only an allowlist (studio assets and named output artifacts), rejects dotfiles/`.git`/traversal, validates the loopback `Host` header, and sends `X-Content-Type-Options` plus a restrictive CSP. Git parsing is NUL-safe (`git show` fields split on NUL, `diff-tree --numstat -z`) so separator bytes in messages or filenames cannot forge commits/files, with timeout/byte/count caps and a broadened sensitive-path denylist. TTS downloads require HTTPS, an allowlisted GMI/CDN host, an audio Content-Type, and a 50 MB streaming cap, landing via an atomic `.tmp` rename. `Authorization` is stripped on cross-origin redirects and HTTPS-to-HTTP downgrades fail closed. See `tests/` for regression coverage of each issue.
+- **Dependencies.** Runtime is Python 3.10+ standard-library only (zero external runtime dependencies). `pytest==9.1.1` in `requirements.txt` is pinned and used exclusively for testing.
 
 ## License
 

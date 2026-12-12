@@ -897,7 +897,10 @@ def test_download_file_streams_and_hashes(monkeypatch, tmp_path):
     body = b"ID3-test-bytes" * 1000
     monkeypatch.setattr(urllib.request, "urlopen", FakeUrlopen(body))
     dest = tmp_path / "sub" / "out.mp3"
-    result = gmi_clients.download_file("https://cdn.example.test/out.mp3", str(dest))
+    # Issue #3: downloads are domain-allowlisted; cdn.example.test stands in
+    # for a GMI/CDN host via the explicit allowlist parameter.
+    result = gmi_clients.download_file("https://cdn.example.test/out.mp3", str(dest),
+                                        allowed_hosts=("cdn.example.test",))
     assert dest.read_bytes() == body
     assert result["bytes"] == len(body)
     assert result["sha256"] == hashlib.sha256(body).hexdigest()
@@ -906,7 +909,8 @@ def test_download_file_streams_and_hashes(monkeypatch, tmp_path):
 def test_download_http_error_raises(monkeypatch, tmp_path):
     monkeypatch.setattr(urllib.request, "urlopen", FakeUrlopen(http_error(404)))
     with pytest.raises(GMIAPIError):
-        gmi_clients.download_file("https://cdn.example.test/out.mp3", str(tmp_path / "x.mp3"))
+        gmi_clients.download_file("https://cdn.example.test/out.mp3", str(tmp_path / "x.mp3"),
+                                  allowed_hosts=("cdn.example.test",))
 
 
 # ---------------------------------------------------------------- audio_audit
@@ -1286,7 +1290,10 @@ def test_build_messages_forbid_invention_and_list_hashes():
     system = messages[0]["content"]
     assert "Never invent" in system
     assert "game-changer" in system
-    user = json.loads(messages[1]["content"])
+    # Untrusted metadata is fenced (issue #7); unwrap it before JSON parsing.
+    user_text = messages[1]["content"]
+    payload = user_text.split(devlog.UNTRUSTED_FENCE_OPEN, 1)[1].rsplit(devlog.UNTRUSTED_FENCE_CLOSE, 1)[0]
+    user = json.loads(payload)
     assert "a1b2c3d" in [c["short_hash"] for c in user["commits"]]
 
 

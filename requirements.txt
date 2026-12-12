@@ -1,3 +1,5 @@
-# Runtime: pure Python standard library, no external runtime dependencies.
-# Test-only dependency:
-pytest>=8.0
+# Runtime: Python 3.10+ standard library only.
+# This project has zero external runtime dependencies; everything under
+# requirements.txt beyond this comment is for testing only.
+# Test-only dependency (exact pin for reproducible test runs):
+pytest==9.1.1

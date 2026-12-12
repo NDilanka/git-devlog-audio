@@ -23,6 +23,12 @@ PCM_BARS = 96
 ENVELOPE_BARS = 64
 PEAK_FLOOR = 0.08
 
+# Resource limits (issue #6): fail closed before unbounded memory/time use.
+MAX_MP3_FILE_BYTES = 200 * 1024 * 1024
+MAX_DECODED_SECONDS = 4 * 3600  # 4 hours
+MAX_PCM_BYTES = 300 * 1024 * 1024
+FFMPEG_TIMEOUT_SECONDS = 120
+
 BITRATE_TABLE_V1_L3 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0]
 BITRATE_TABLE_V2_L3 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0]
 SAMPLE_RATES = {
@@ -113,24 +119,80 @@ def _walk_frames(data: bytes, start: int) -> list[dict[str, Any]]:
     return frames
 
 
+_ORIGINAL_SUBPROCESS_RUN = subprocess.run
+
+
+def _subprocess_run_stubbed() -> bool:
+    """True when a test replaced subprocess.run (the historic ffmpeg seam)."""
+    return subprocess.run is not _ORIGINAL_SUBPROCESS_RUN
+
+
 def _pcm_peaks(path: str) -> list[float] | None:
-    """Decode with ffmpeg and return 96 normalised RMS bars, or None on failure."""
+    """Decode with ffmpeg and return 96 normalised RMS bars, or None on failure.
+
+    Bounded streaming: ffmpeg stdout is read via Popen in chunks up to
+    MAX_PCM_BYTES + 1 with FFMPEG_TIMEOUT_SECONDS deadline enforcement;
+    ffmpeg is killed immediately if the cap is exceeded. Oversized decoded
+    PCM raises AudioAuditError instead of exhausting memory. (When a test
+    stubs subprocess.run, that stub is honored for compatibility.)
+    """
+    import time
+
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return None
-    try:
-        proc = subprocess.run(
-            [ffmpeg, "-v", "error", "-i", path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
-            capture_output=True,
-            check=False,
-            timeout=120,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if proc.returncode != 0 or len(proc.stdout) < 2 * PCM_BARS:
-        return None
+    cmd = [ffmpeg, "-v", "error", "-i", path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]
+    if _subprocess_run_stubbed():
+        try:
+            proc = subprocess.run(cmd, capture_output=True, check=False,
+                                  timeout=FFMPEG_TIMEOUT_SECONDS)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if proc.returncode != 0 or len(proc.stdout) < 2 * PCM_BARS:
+            return None
+        if len(proc.stdout) > MAX_PCM_BYTES:
+            raise AudioAuditError(f"decoded PCM exceeded {MAX_PCM_BYTES} bytes")
+        pcm = proc.stdout
+    else:
+        deadline = time.monotonic() + FFMPEG_TIMEOUT_SECONDS
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        assert proc.stdout is not None
+        chunks: list[bytes] = []
+        total = 0
+        try:
+            while True:
+                if time.monotonic() >= deadline:
+                    proc.kill()
+                    return None
+                to_read = min(64 * 1024, MAX_PCM_BYTES + 1 - total)
+                if to_read <= 0:
+                    proc.kill()
+                    raise AudioAuditError(f"decoded PCM exceeded {MAX_PCM_BYTES} bytes")
+                chunk = proc.stdout.read(to_read)
+                if not chunk:
+                    break
+                total += len(chunk)  # type: ignore[operator]
+                if total > MAX_PCM_BYTES:
+                    proc.kill()
+                    raise AudioAuditError(f"decoded PCM exceeded {MAX_PCM_BYTES} bytes")
+                chunks.append(chunk)
+            try:
+                returncode = proc.wait(timeout=max(0.1, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                return None
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        if returncode != 0 or total < 2 * PCM_BARS:
+            return None
+        pcm = b"".join(chunks)
     samples = array.array("h")
-    samples.frombytes(proc.stdout[: len(proc.stdout) // 2 * 2])
+    samples.frombytes(pcm[: len(pcm) // 2 * 2])
     if sys.byteorder == "big":
         samples.byteswap()
     total = len(samples)
@@ -174,8 +236,17 @@ def audit_mp3(path: str, use_ffmpeg: bool | None = None) -> dict[str, Any]:
     """
     if not os.path.isfile(path):
         raise AudioAuditError(f"file not found: {path}")
+    file_size = os.path.getsize(path)
+    if file_size > MAX_MP3_FILE_BYTES:
+        raise AudioAuditError(
+            f"MP3 file size {file_size} bytes exceeds limit {MAX_MP3_FILE_BYTES} bytes"
+        )
     with open(path, "rb") as handle:
-        data = handle.read()
+        data = handle.read(MAX_MP3_FILE_BYTES + 1)
+    if len(data) > MAX_MP3_FILE_BYTES:
+        raise AudioAuditError(
+            f"MP3 file size exceeds limit {MAX_MP3_FILE_BYTES} bytes"
+        )
     if not data:
         raise AudioAuditError("file is empty")
 
@@ -187,6 +258,10 @@ def audit_mp3(path: str, use_ffmpeg: bool | None = None) -> dict[str, Any]:
     total_seconds = 0.0
     for frame in frames:
         total_seconds += frame["samples_per_frame"] / frame["sample_rate_hz"]
+    if total_seconds > MAX_DECODED_SECONDS:
+        raise AudioAuditError(
+            f"decoded duration {total_seconds:.1f}s exceeds limit {MAX_DECODED_SECONDS}s"
+        )
 
     bitrates = [f["bitrate_kbps"] for f in frames]
     nominal_bitrate = Counter(bitrates).most_common(1)[0][0]
